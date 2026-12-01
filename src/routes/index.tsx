@@ -189,3 +189,4 @@ function VibeScanApp() {
     </div>
   );
 }
+export default VibeScanApp;
