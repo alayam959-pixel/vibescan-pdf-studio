@@ -1,0 +1,133 @@
+name: Build and Sign VibeScan AI Production
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install Dependencies
+        run: |
+          npm install --legacy-peer-deps
+          npm install @capacitor/assets --save-dev --legacy-peer-deps
+
+      - name: Build Web Assets
+        run: npm run build
+
+      - name: Prepare dist folder for Capacitor
+        run: |
+          INDEX_FILE=$(find .output dist build -maxdepth 4 -name "index.html" 2>/dev/null | head -n 1)
+          if [ -n "$INDEX_FILE" ]; then
+            SRC_DIR=$(dirname "$INDEX_FILE")
+            if [ "$SRC_DIR" != "dist" ]; then
+              mkdir -p /tmp/web && cp -r "$SRC_DIR"/* /tmp/web/
+              rm -rf dist && mkdir -p dist && cp -r /tmp/web/* dist/
+            fi
+          fi
+          test -f dist/index.html
+
+      - name: Configure Capacitor & Recreate Android Platform
+        run: |
+          cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "com.vibecore.vibescanpro",
+            "appName": "VibeScan AI",
+            "webDir": "dist"
+          }
+          EOF
+          rm -rf android
+          npx cap add android
+
+      - name: Generate Android App Icons
+        run: |
+          mkdir -p assets
+          cp public/app-icon-512.png assets/icon.png
+          npx capacitor-assets generate --android
+          npx cap sync android
+
+      - name: Configure SDK 36, Billing 8.0.0, Camera & AdMob
+        run: |
+          sed -i 's/compileSdkVersion = .*/compileSdkVersion = 36/; s/targetSdkVersion = .*/targetSdkVersion = 36/; s/minSdkVersion = .*/minSdkVersion = 24/' android/variables.gradle
+          cat << 'EOF' >> android/app/build.gradle
+
+          dependencies {
+              implementation 'com.android.billingclient:billing:8.0.0'
+          }
+          configurations.all {
+              resolutionStrategy {
+                  force 'com.android.billingclient:billing:8.0.0'
+              }
+          }
+          EOF
+
+          M="android/app/src/main/AndroidManifest.xml"
+          ADMOB_ID="ca-app-pub-8786446810541931~8684010963"
+          grep -q "android.permission.CAMERA" "$M" || \
+            sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="com.android.vending.BILLING" />#' "$M"
+          grep -q "com.google.android.gms.ads.APPLICATION_ID" "$M" || \
+            sed -i "s#</application>#    <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"$ADMOB_ID\"/>\n    </application>#" "$M"
+          sed -i 's/<application/<application android:hardwareAccelerated="true"/' "$M"
+
+      - name: Generate Keystore and PEM Certificate
+        run: |
+          keytool -genkeypair -v -storetype JKS \
+            -keystore android/app/vibescan-release.jks \
+            -alias vibescan2026 \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass VibeScan2026Pro \
+            -keypass VibeScan2026Pro \
+            -dname "CN=VibeCore Studio, OU=Mobile, O=VibeCore, L=Dubai, S=Dubai, C=AE"
+          keytool -export -rfc -keystore android/app/vibescan-release.jks \
+            -alias vibescan2026 -storepass VibeScan2026Pro \
+            -file android/app/upload_certificate.pem
+
+      - name: Build Production AAB and Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug bundleRelease --no-daemon
+
+      - name: Sign and Verify AAB Official Google Play Signature
+        run: |
+          AAB_FILE="android/app/build/outputs/bundle/release/app-release.aab"
+          zip -d "$AAB_FILE" "META-INF/*" || true
+          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
+            -keystore android/app/vibescan-release.jks \
+            -storepass VibeScan2026Pro \
+            -keypass VibeScan2026Pro \
+            "$AAB_FILE" vibescan2026
+          jarsigner -verify -verbose -certs "$AAB_FILE" | grep "jar verified."
+
+      - name: Upload Installable APK (Testing on Redmi)
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibeScan-AI-Test-APK
+          path: android/app/build/outputs/apk/debug/*.apk
+
+      - name: Upload Production AAB Pack (Google Play)
+        uses: actions/upload-artifact@v4
+        with:
+          name: vibescan-final-pack
+          path: |
+            android/app/build/outputs/bundle/release/*.aab
+            android/app/vibescan-release.jks
+            android/app/upload_certificate.pem
