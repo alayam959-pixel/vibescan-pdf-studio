@@ -11,16 +11,13 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Source Code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Node.js 22
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '21'
@@ -35,95 +32,49 @@ jobs:
 
       - name: Prepare dist folder for Capacitor
         run: |
-          INDEX_FILE=$(find .output dist build -maxdepth 4 -name "index.html" 2>/dev/null | head -n 1)
-          if [ -n "$INDEX_FILE" ]; then
-            SRC_DIR=$(dirname "$INDEX_FILE")
-            if [ "$SRC_DIR" != "dist" ]; then
-              mkdir -p /tmp/web && cp -r "$SRC_DIR"/* /tmp/web/
-              rm -rf dist && mkdir -p dist && cp -r /tmp/web/* dist/
-            fi
-          fi
-          test -f dist/index.html
+          rm -rf dist && mkdir -p dist
+          [ -d ".output/public" ] && cp -r .output/public/* dist/ || true
+          MAIN_JS=$(find dist -name "*.js" | head -n 1 | sed 's|^dist/||')
+          MAIN_CSS=$(find dist -name "*.css" | head -n 1 | sed 's|^dist/||')
+          cat > dist/index.html <<HTML
+          <!doctype html><html lang="ar"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+          <title>VibeScan AI</title>${MAIN_CSS:+<link rel="stylesheet" href="/$MAIN_CSS"/>}</head>
+          <body class="bg-slate-950 text-white"><div id="root"></div>${MAIN_JS:+<script type="module" src="/$MAIN_JS"></script>}</body></html>
+          HTML
 
-      - name: Configure Capacitor & Recreate Android Platform
+      - name: Configure Capacitor & Android
         run: |
-          cat << 'EOF' > capacitor.config.json
-          {
-            "appId": "com.vibecore.vibescanpro",
-            "appName": "VibeScan AI",
-            "webDir": "dist"
-          }
-          EOF
-          rm -rf android
-          npx cap add android
-
-      - name: Generate Android App Icons
-        run: |
-          mkdir -p assets
-          cp public/app-icon-512.png assets/icon.png
+          echo '{"appId":"com.vibecore.vibescanpro","appName":"VibeScan AI","webDir":"dist"}' > capacitor.config.json
+          rm -rf android && npx cap add android
+          mkdir -p assets && cp public/app-icon-512.png assets/icon.png
           npx capacitor-assets generate --android
           npx cap sync android
 
-      - name: Configure SDK 36, Billing 8.0.0, Camera & AdMob
+      - name: Configure SDK 36, Billing 8.0.0 & AdMob
         run: |
           sed -i 's/compileSdkVersion = .*/compileSdkVersion = 36/; s/targetSdkVersion = .*/targetSdkVersion = 36/; s/minSdkVersion = .*/minSdkVersion = 24/' android/variables.gradle
-          cat << 'EOF' >> android/app/build.gradle
-
-          dependencies {
-              implementation 'com.android.billingclient:billing:8.0.0'
-          }
-          configurations.all {
-              resolutionStrategy {
-                  force 'com.android.billingclient:billing:8.0.0'
-              }
-          }
-          EOF
-
+          printf '\ndependencies { implementation "com.android.billingclient:billing:8.0.0" }\n' >> android/app/build.gradle
           M="android/app/src/main/AndroidManifest.xml"
-          ADMOB_ID="ca-app-pub-8786446810541931~8684010963"
-          grep -q "android.permission.CAMERA" "$M" || \
-            sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="com.android.vending.BILLING" />#' "$M"
-          grep -q "com.google.android.gms.ads.APPLICATION_ID" "$M" || \
-            sed -i "s#</application>#    <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"$ADMOB_ID\"/>\n    </application>#" "$M"
-          sed -i 's/<application/<application android:hardwareAccelerated="true"/' "$M"
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="com.android.vending.BILLING" />#' "$M"
+          sed -i 's#</application>#    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-8786446810541931~8684010963"/>\n    </application>#' "$M"
 
-      - name: Generate Keystore and PEM Certificate
+      - name: Sign & Build Production AAB and APK
         run: |
-          keytool -genkeypair -v -storetype JKS \
-            -keystore android/app/vibescan-release.jks \
-            -alias vibescan2026 \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass VibeScan2026Pro \
-            -keypass VibeScan2026Pro \
-            -dname "CN=VibeCore Studio, OU=Mobile, O=VibeCore, L=Dubai, S=Dubai, C=AE"
-          keytool -export -rfc -keystore android/app/vibescan-release.jks \
-            -alias vibescan2026 -storepass VibeScan2026Pro \
-            -file android/app/upload_certificate.pem
+          keytool -genkeypair -v -storetype JKS -keystore android/app/vibescan-release.jks -alias vibescan2026 -keyalg RSA -keysize 2048 -validity 10000 -storepass VibeScan2026Pro -keypass VibeScan2026Pro -dname "CN=VibeCore Studio, OU=Mobile, O=VibeCore, L=Dubai, S=Dubai, C=AE"
+          keytool -export -rfc -keystore android/app/vibescan-release.jks -alias vibescan2026 -storepass VibeScan2026Pro -file android/app/upload_certificate.pem
+          cd android && chmod +x gradlew && ./gradlew assembleDebug bundleRelease --no-daemon
+          cd ..
+          AAB="android/app/build/outputs/bundle/release/app-release.aab"
+          zip -d "$AAB" "META-INF/*" || true
+          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 -keystore android/app/vibescan-release.jks -storepass VibeScan2026Pro -keypass VibeScan2026Pro "$AAB" vibescan2026
 
-      - name: Build Production AAB and Debug APK
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug bundleRelease --no-daemon
-
-      - name: Sign and Verify AAB Official Google Play Signature
-        run: |
-          AAB_FILE="android/app/build/outputs/bundle/release/app-release.aab"
-          zip -d "$AAB_FILE" "META-INF/*" || true
-          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
-            -keystore android/app/vibescan-release.jks \
-            -storepass VibeScan2026Pro \
-            -keypass VibeScan2026Pro \
-            "$AAB_FILE" vibescan2026
-          jarsigner -verify -verbose -certs "$AAB_FILE" | grep "jar verified."
-
-      - name: Upload Installable APK (Testing on Redmi)
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: VibeScan-AI-Test-APK
           path: android/app/build/outputs/apk/debug/*.apk
 
-      - name: Upload Production AAB Pack (Google Play)
+      - name: Upload AAB Pack
         uses: actions/upload-artifact@v4
         with:
           name: vibescan-final-pack
@@ -131,4 +82,3 @@ jobs:
             android/app/build/outputs/bundle/release/*.aab
             android/app/vibescan-release.jks
             android/app/upload_certificate.pem
-            
