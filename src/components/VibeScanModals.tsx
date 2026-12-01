@@ -154,3 +154,78 @@ export function VibeScanModals({ activeModal, onClose, t, lang, onSaveDoc, onUnl
                 <input type="file" accept="image/*" capture="environment" onChange={(e) => readFiles(e.target.files, setIdBack)} className="hidden" />
               </label>
             </div>
+            {idFront && (
+              <button onClick={exportId} disabled={loading} className="w-full py-3 rounded-xl bg-blue-500 text-white font-extrabold text-sm">
+                {loading ? t.processing : t.exportPdf}
+              </button>
+            )}
+          </div>
+        )}
+
+        {activeModal === "ocr" && (
+          <div className="space-y-4">
+            <label className="flex flex-col items-center p-6 rounded-2xl border-2 border-dashed border-amber-400/40 bg-amber-950/30 cursor-pointer">
+              <Sparkles className="w-8 h-8 text-amber-300" />
+              <span className="text-sm font-semibold text-amber-200 mt-1">OCR / استخراج النص</span>
+              <input type="file" accept="image/*" onChange={runOcr} className="hidden" />
+            </label>
+            {loading && <p className="text-center text-xs text-amber-300">{t.processing}</p>}
+            {ocrResult && (
+              <div className="space-y-2">
+                <textarea value={ocrResult} onChange={(e) => setOcrResult(e.target.value)} rows={5} className="w-full rounded-xl bg-slate-950 border border-slate-700 p-3 text-xs text-slate-100" />
+                <button onClick={() => { navigator.clipboard.writeText(ocrResult); setCopied(true); setTimeout(() => setCopied(false), 2000); }} className="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5">
+                  {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                  {copied ? "Copied!" : "Copy Text"}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeModal === "sign" && (
+          <div className="space-y-3">
+            <canvas ref={canvasRef} width={340} height={150} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={() => setIsDrawing(false)} onTouchStart={onDown} onTouchMove={onMove} onTouchEnd={() => setIsDrawing(false)} className="w-full rounded-xl bg-white border border-emerald-400 touch-none" />
+            <div className="flex gap-2">
+              <button onClick={() => { const c = canvasRef.current; c?.getContext("2d")?.clearRect(0, 0, c.width, c.height); }} className="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold">Clear</button>
+              <button onClick={saveSign} className="flex-1 py-2.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-extrabold">{t.exportPdf}</button>
+            </div>
+          </div>
+        )}
+
+        {activeModal === "merge" && (
+          <label className="flex flex-col items-center p-6 rounded-2xl border-2 border-dashed border-purple-400/40 bg-purple-950/30 cursor-pointer">
+            <Layers className="w-8 h-8 text-purple-300" />
+            <span className="text-sm font-semibold text-purple-200 mt-1">Merge PDF / دمج الملفات</span>
+            <input type="file" accept="application/pdf" multiple onChange={runMerge} className="hidden" />
+          </label>
+        )}
+
+        {activeModal === "qr" && (
+          <div className="space-y-4">
+            <div className="flex gap-2">
+              <input value={qrInput} onChange={(e) => setQrInput(e.target.value)} className="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white" />
+              <button onClick={async () => setQrDataUrl(await QRCode.toDataURL(qrInput))} className="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs">QR</button>
+            </div>
+            {qrDataUrl && <img src={qrDataUrl} alt="QR" className="w-36 h-36 mx-auto rounded-xl bg-white p-2" />}
+            <label className="flex flex-col items-center p-4 rounded-xl border border-dashed border-slate-600 cursor-pointer text-xs text-slate-300">
+              <span>Scan QR / مسح كود QR</span>
+              <input type="file" accept="image/*" onChange={scanQr} className="hidden" />
+            </label>
+            {qrScanned && <p className="text-xs text-emerald-300 break-all bg-slate-950 p-2.5 rounded-xl">{qrScanned}</p>}
+          </div>
+        )}
+
+        {activeModal === "pro" && (
+          <div className="space-y-4 text-center py-2">
+            <Crown className="w-10 h-10 text-amber-400 mx-auto" />
+            <h4 className="font-extrabold text-base text-amber-300">VibeScan Pro</h4>
+            <button onClick={async () => { await onUnlockPro(); onClose(); }} className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-1.5">
+              <Wand2 className="w-4 h-4" />
+              Unlock Pro
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
