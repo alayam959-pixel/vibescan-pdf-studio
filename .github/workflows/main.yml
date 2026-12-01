@@ -27,20 +27,23 @@ jobs:
           npm install --legacy-peer-deps
           npm install @capacitor/assets --save-dev --legacy-peer-deps
 
-      - name: Build Web Assets
-        run: npm run build
-
-      - name: Prepare dist folder for Capacitor
+      - name: Build SPA Web Assets
         run: |
-          rm -rf dist && mkdir -p dist
-          [ -d ".output/public" ] && cp -r .output/public/* dist/ || true
-          MAIN_JS=$(find dist -name "*.js" | head -n 1 | sed 's|^dist/||')
-          MAIN_CSS=$(find dist -name "*.css" | head -n 1 | sed 's|^dist/||')
-          cat > dist/index.html <<HTML
-          <!doctype html><html lang="ar"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
-          <title>VibeScan AI</title>${MAIN_CSS:+<link rel="stylesheet" href="/$MAIN_CSS"/>}</head>
-          <body class="bg-slate-950 text-white"><div id="root"></div>${MAIN_JS:+<script type="module" src="/$MAIN_JS"></script>}</body></html>
-          HTML
+          cat > vite.spa.config.mjs << 'EOF'
+          import { defineConfig } from 'vite';
+          import react from '@vitejs/plugin-react';
+          import tailwindcss from '@tailwindcss/vite';
+
+          export default defineConfig({
+            base: './',
+            plugins: [react(), tailwindcss()],
+            build: {
+              outDir: 'dist',
+              emptyOutDir: true
+            }
+          });
+          EOF
+          npx vite build --config vite.spa.config.mjs
 
       - name: Configure Capacitor & Android
         run: |
