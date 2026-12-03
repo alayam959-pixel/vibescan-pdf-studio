@@ -231,3 +231,122 @@ jobs:
                   {activeModal === "ocr" && (
                     <div className="space-y-4">
                       <div className="grid grid-cols-2 gap-3">
+
+      - name: Configure Capacitor & Android
+        run: |
+          echo '{"appId":"com.vibecore.vibescanpro","appName":"VibeScan AI","webDir":"dist"}' > capacitor.config.json
+          rm -rf android && npx cap add android
+          mkdir -p assets && cp public/app-icon-512.png assets/icon.png
+          npx capacitor-assets generate --android
+          npx cap sync android
+
+      - name: Configure SDK 36, Billing 8.0.0, Camera & Native Downloader
+        run: |
+          sed -i 's/compileSdkVersion = .*/compileSdkVersion = 36/; s/targetSdkVersion = .*/targetSdkVersion = 36/; s/minSdkVersion = .*/minSdkVersion = 24/' android/variables.gradle
+          printf '\ndependencies { implementation "com.android.billingclient:billing:8.0.0" }\n' >> android/app/build.gradle
+          M="android/app/src/main/AndroidManifest.xml"
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <uses-permission android:name="com.android.vending.BILLING" />#' "$M"
+          sed -i 's#</application>#    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-8786446810541931~8684010963"/>\n    </application>#' "$M"
+
+          cat > android/app/src/main/java/com/vibecore/vibescanpro/MainActivity.java << 'EOF'
+          package com.vibecore.vibescanpro;
+
+          import android.Manifest;
+          import android.content.ContentValues;
+          import android.content.pm.PackageManager;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.os.Environment;
+          import android.provider.MediaStore;
+          import android.util.Base64;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.PermissionRequest;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebView;
+          import android.widget.Toast;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
+          import com.getcapacitor.BridgeActivity;
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.OutputStream;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                      ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.CAMERA}, 101);
+                  }
+                  WebView webView = getBridge().getWebView();
+                  webView.getSettings().setJavaScriptEnabled(true);
+                  webView.getSettings().setDomStorageEnabled(true);
+                  webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+                  webView.addJavascriptInterface(new NativeDownloader(), "AndroidDownloader");
+                  webView.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public void onPermissionRequest(final PermissionRequest request) {
+                          runOnUiThread(() -> request.grant(request.getResources()));
+                      }
+                  });
+              }
+
+              public class NativeDownloader {
+                  @JavascriptInterface
+                  public void saveBase64File(String base64Data, String fileName, String mimeType) {
+                      try {
+                          String cleanBase64 = base64Data.contains(",") ? base64Data.split(",")[1] : base64Data;
+                          byte[] fileBytes = Base64.decode(cleanBase64, Base64.DEFAULT);
+                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                              ContentValues values = new ContentValues();
+                              values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                              values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
+                              values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/VibeScan");
+                              Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                              if (uri != null) {
+                                  try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                                      if (out != null) out.write(fileBytes);
+                                  }
+                              }
+                          } else {
+                              File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "VibeScan");
+                              if (!dir.exists()) dir.mkdirs();
+                              File file = new File(dir, fileName);
+                              try (FileOutputStream out = new FileOutputStream(file)) {
+                                  out.write(fileBytes);
+                              }
+                          }
+                          runOnUiThread(() -> Toast.makeText(MainActivity.this, "Saved: " + fileName, Toast.LENGTH_LONG).show());
+                      } catch (Exception e) {
+                          runOnUiThread(() -> Toast.makeText(MainActivity.this, "Error saving file", Toast.LENGTH_SHORT).show());
+                      }
+                  }
+              }
+          }
+          EOF
+
+      - name: Sign & Build Production AAB and Debug APK
+        run: |
+          keytool -genkeypair -v -storetype JKS -keystore android/app/vibescan-release.jks -alias vibescan2026 -keyalg RSA -keysize 2048 -validity 10000 -storepass VibeScan2026Pro -keypass VibeScan2026Pro -dname "CN=VibeCore Studio, OU=Mobile, O=VibeCore, L=Dubai, S=Dubai, C=AE"
+          keytool -export -rfc -keystore android/app/vibescan-release.jks -alias vibescan2026 -storepass VibeScan2026Pro -file android/app/upload_certificate.pem
+          cd android && chmod +x gradlew && ./gradlew assembleDebug bundleRelease
+          cd ..
+          AAB="android/app/build/outputs/bundle/release/app-release.aab"
+          zip -d "$AAB" "META-INF/*" || true
+          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 -keystore android/app/vibescan-release.jks -storepass VibeScan2026Pro -keypass VibeScan2026Pro "$AAB" vibescan2026
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibeScan-AI-Test-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload AAB Pack
+        uses: actions/upload-artifact@v4
+        with:
+          name: vibescan-final-pack
+          path: |
+            android/app/build/outputs/bundle/release/app-release.aab
+            android/app/vibescan-release.jks
+            android/app/upload_certificate.pem
