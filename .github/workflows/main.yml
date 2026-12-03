@@ -325,3 +325,66 @@ jobs:
                       public void onPermissionRequest(final PermissionRequest request) {
                           runOnUiThread(() -> request.grant(request.getResources()));
                       }
+                          runOnUiThread(() -> request.grant(request.getResources()));
+                      }
+                  });
+              }
+
+              public class NativeDownloader {
+                  @JavascriptInterface
+                  public void saveBase64File(String base64Data, String fileName, String mimeType) {
+                      try {
+                          String cleanBase64 = base64Data.contains(",") ? base64Data.split(",")[1] : base64Data;
+                          byte[] fileBytes = Base64.decode(cleanBase64, Base64.DEFAULT);
+                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                              ContentValues values = new ContentValues();
+                              values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                              values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
+                              values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/VibeScan");
+                              Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                              if (uri != null) {
+                                  try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                                      if (out != null) out.write(fileBytes);
+                                  }
+                              }
+                          } else {
+                              File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "VibeScan");
+                              if (!dir.exists()) dir.mkdirs();
+                              File file = new File(dir, fileName);
+                              try (FileOutputStream fos = new FileOutputStream(file)) {
+                                  fos.write(fileBytes);
+                              }
+                          }
+                          runOnUiThread(() -> Toast.makeText(MainActivity.this, "Saved to Downloads/VibeScan: " + fileName, Toast.LENGTH_LONG).show());
+                      } catch (Exception e) {
+                          runOnUiThread(() -> Toast.makeText(MainActivity.this, "Save error: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                      }
+                  }
+              }
+          }
+          EOF
+
+      - name: Sign & Build Production AAB and APK
+        run: |
+          keytool -genkeypair -v -storetype JKS -keystore android/app/vibescan-release.jks -alias vibescan2026 -keyalg RSA -keysize 2048 -validity 10000 -storepass VibeScan2026Pro -keypass VibeScan2026Pro -dname "CN=VibeCore Studio, OU=Mobile, O=VibeCore, L=Dubai, S=Dubai, C=AE"
+          keytool -export -rfc -keystore android/app/vibescan-release.jks -alias vibescan2026 -storepass VibeScan2026Pro -file android/app/upload_certificate.pem
+          cd android && chmod +x gradlew && ./gradlew assembleDebug bundleRelease --no-daemon
+          cd ..
+          AAB="android/app/build/outputs/bundle/release/app-release.aab"
+          zip -d "$AAB" "META-INF/*" || true
+          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 -keystore android/app/vibescan-release.jks -storepass VibeScan2026Pro -keypass VibeScan2026Pro "$AAB" vibescan2026
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibeScan-AI-Test-APK
+          path: android/app/build/outputs/apk/debug/*.apk
+
+      - name: Upload AAB Pack
+        uses: actions/upload-artifact@v4
+        with:
+          name: vibescan-final-pack
+          path: |
+            android/app/build/outputs/bundle/release/*.aab
+            android/app/vibescan-release.jks
+            android/app/upload_certificate.pem
