@@ -175,3 +175,64 @@ export function VibeScanModals({ activeModal, onClose, t, lang, onSaveDoc, onUnl
     };
     img.src = url;
   };
+  const scanQr = (e: React.ChangeEvent<HTMLInputElement>) => readFiles(e.target.files, processQrImage);
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/85 flex items-end sm:items-center justify-center p-3">
+      {cameraTarget && (
+        <div className="fixed inset-0 z-60 bg-black flex flex-col justify-between">
+          <div className="flex items-center justify-between p-4 bg-black/60">
+            <button onClick={stopCamera} className="p-2.5 rounded-full bg-slate-800 text-white"><X className="w-5 h-5" /></button>
+            <span className="text-sm font-bold text-emerald-300">{facingMode === "environment" ? (lang === "ar" ? "الكاميرا الخلفية HD" : "Rear Camera") : (lang === "ar" ? "الأمامية" : "Front")}</span>
+            <button onClick={() => setFacingMode((f) => (f === "environment" ? "user" : "environment"))} className="p-2.5 rounded-full bg-slate-800 text-emerald-300"><SwitchCamera className="w-5 h-5" /></button>
+          </div>
+          <video ref={videoRef} playsInline autoPlay muted className="w-full flex-1 object-cover" />
+          <div className="p-6 bg-black/70 flex justify-center"><button onClick={capturePhoto} className="w-16 h-16 rounded-full border-4 border-emerald-400 bg-white flex items-center justify-center"><Camera className="w-7 h-7 text-slate-950" /></button></div>
+        </div>
+      )}
+      <div className="w-full max-w-lg rounded-3xl bg-slate-900 border border-emerald-500/30 p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3"><h3 className="font-bold text-base text-emerald-300">{t.appTitle}</h3><button onClick={onClose} className="p-1.5 rounded-full bg-slate-800 text-slate-300"><X className="w-4 h-4" /></button></div>
+        {activeModal === "scan" && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <button onClick={() => { setFacingMode("environment"); setCameraTarget("scan"); }} className="flex flex-col items-center p-5 rounded-2xl border-2 border-emerald-500/50 bg-emerald-950/50 text-emerald-200"><Camera className="w-8 h-8 text-emerald-400 mb-1" /><span className="text-xs font-bold">{lang === "ar" ? "الكاميرا الخلفية" : "Rear Cam"}</span></button>
+              <label className="flex flex-col items-center p-5 rounded-2xl border-2 border-dashed border-emerald-500/40 bg-slate-800/50 cursor-pointer text-emerald-200"><ImageIcon className="w-8 h-8 text-emerald-400 mb-1" /><span className="text-xs font-bold">{lang === "ar" ? "المعرض" : "Gallery"}</span><input type="file" accept="image/*" multiple onChange={(e) => readFiles(e.target.files, (u) => setScanImages((p) => [...p, u]))} className="hidden" /></label>
+            </div>
+            {scanImages.length > 0 && (
+              <div className="space-y-3">
+                <div className="flex gap-2">{(["original", "magic", "contrast"] as const).map((m) => (<button key={m} onClick={() => setFilterMode(m)} className={`flex-1 py-2 rounded-xl text-xs font-bold ${filterMode === m ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-300"}`}><Wand2 className="w-3.5 h-3.5 inline mx-1" />{m.toUpperCase()}</button>))}</div>
+                <div className="grid grid-cols-3 gap-2">{scanImages.map((src, idx) => (<img key={idx} src={src} alt="p" className="h-24 w-full object-cover rounded-xl" />))}</div>
+                <button onClick={exportScan} disabled={loading} className="w-full py-3.5 rounded-2xl bg-emerald-500 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2"><Download className="w-4 h-4" /><span>{loading ? "..." : lang === "ar" ? `حفظ PDF في الهاتف (${scanImages.length})` : `Save PDF (${scanImages.length})`}</span></button>
+              </div>
+            )}
+          </div>
+        )}
+        {activeModal === "id" && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2"><button onClick={() => { setFacingMode("environment"); setCameraTarget("idFront"); }} className="w-full py-4 px-2 rounded-2xl bg-blue-900/40 border border-blue-400/40 text-xs font-bold text-blue-200 flex flex-col items-center gap-1"><Camera className="w-6 h-6" /><span>{lang === "ar" ? "الأمامي كاميرا" : "Front"}</span></button><label className="block text-center py-2 rounded-xl bg-slate-800 text-[11px] text-slate-300 cursor-pointer">{lang === "ar" ? "المعرض" : "Gallery"}<input type="file" accept="image/*" onChange={(e) => readFiles(e.target.files, setIdFront)} className="hidden" /></label>{idFront && <img src={idFront} alt="f" className="h-20 w-full object-cover rounded-xl" />}</div>
+              <div className="space-y-2"><button onClick={() => { setFacingMode("environment"); setCameraTarget("idBack"); }} className="w-full py-4 px-2 rounded-2xl bg-blue-900/40 border border-blue-400/40 text-xs font-bold text-blue-200 flex flex-col items-center gap-1"><Camera className="w-6 h-6" /><span>{lang === "ar" ? "الخلفي كاميرا" : "Back"}</span></button><label className="block text-center py-2 rounded-xl bg-slate-800 text-[11px] text-slate-300 cursor-pointer">{lang === "ar" ? "المعرض" : "Gallery"}<input type="file" accept="image/*" onChange={(e) => readFiles(e.target.files, setIdBack)} className="hidden" /></label>{idBack && <img src={idBack} alt="b" className="h-20 w-full object-cover rounded-xl" />}</div>
+            </div>
+            {idFront && (<button onClick={exportId} disabled={loading} className="w-full py-3.5 rounded-2xl bg-blue-500 text-white font-extrabold text-sm flex items-center justify-center gap-2"><Download className="w-4 h-4" /><span>{loading ? "..." : lang === "ar" ? "حفظ الهوية PDF" : "Save ID PDF"}</span></button>)}
+          </div>
+        )}
+        {activeModal === "ocr" && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <button onClick={() => { setFacingMode("environment"); setCameraTarget("ocr"); }} className="flex flex-col items-center p-5 rounded-2xl border-2 border-purple-500/50 bg-purple-950/40 text-purple-200"><Camera className="w-7 h-7 mb-1" /><span className="text-xs font-bold">{lang === "ar" ? "تصوير نص" : "Camera OCR"}</span></button>
+              <label className="flex flex-col items-center p-5 rounded-2xl border-2 border-dashed border-purple-500/40 bg-slate-800/50 cursor-pointer text-purple-200"><Sparkles className="w-7 h-7 mb-1" /><span className="text-xs font-bold">{lang === "ar" ? "المعرض" : "Gallery"}</span><input type="file" accept="image/*" onChange={runOcr} className="hidden" /></label>
+            </div>
+            {loading && <p className="text-center text-xs text-purple-300">...</p>}
+            {ocrResult && (<div className="space-y-2.5"><textarea value={ocrResult} onChange={(e) => setOcrResult(e.target.value)} rows={5} className="w-full rounded-2xl bg-slate-950 border border-purple-500/30 p-3 text-xs text-white" /><div className="grid grid-cols-2 gap-2"><button onClick={() => { navigator.clipboard.writeText(ocrResult); setCopied(true); setTimeout(() => setCopied(false), 2000); }} className="py-3 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5">{copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}<span>{copied ? "OK" : lang === "ar" ? "نسخ" : "Copy"}</span></button><button onClick={() => { if (navigator.share) navigator.share({ title: "VibeScan OCR", text: ocrResult }); }} className="py-3 rounded-xl bg-purple-600 text-white font-bold text-xs flex items-center justify-center gap-1.5"><Share2 className="w-4 h-4" /><span>{lang === "ar" ? "مشاركة" : "Share"}</span></button></div></div>)}
+          </div>
+        )}
+        {activeModal === "sign" && (
+          <div className="space-y-3">
+            <canvas ref={canvasRef} width={340} height={170} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={() => setIsDrawing(false)} onTouchStart={onDown} onTouchMove={onMove} onTouchEnd={() => setIsDrawing(false)} className="w-full rounded-2xl bg-white border-2 border-amber-400 touch-none" />
+            <div className="flex gap-2"><button onClick={() => { const c = canvasRef.current; c?.getContext("2d")?.clearRect(0, 0, c.width, c.height); }} className="flex-1 py-3 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">{lang === "ar" ? "مسح" : "Clear"}</button><button onClick={saveSign} className="flex-2 py-3 px-5 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5"><Download className="w-4 h-4" /><span>{lang === "ar" ? "حفظ التوقيع PDF" : "Save PDF"}</span></button></div>
+          </div>
+        )}
+        {activeModal === "merge" && (<label className="flex flex-col items-center p-7 rounded-2xl border-2 border-dashed border-rose-500/40 bg-rose-950/20 cursor-pointer"><Layers className="w-8 h-8 text-rose-400 mb-2" /><span className="text-xs font-bold text-rose-200">{loading ? "..." : lang === "ar" ? "دمج ملفات PDF" : "Merge PDFs"}</span><input type="file" accept="application/pdf" multiple onChange={runMerge} className="hidden" /></label>)}
+        {activeModal === "qr" && (
+          <div className="space-y-4">
+            <div className="flex gap-2"><input value={qrInput} onChange={(e) => setQrInput(e.target.value)} className="flex-1 rounded-xl bg-slate-950 border border-cyan-500/30 px-3 py-2 text-xs text-white" /><button onClick={async () => setQrDataUrl(await QRCode.toDataURL(qrInput || "https://vibecore.studio", { width: 400 }))} className="px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs">QR</button></div>
