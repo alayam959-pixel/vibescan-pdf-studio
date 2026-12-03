@@ -19,7 +19,7 @@ jobs:
         run: |
           npm install --legacy-peer-deps
           npm install @capacitor/assets --save-dev --legacy-peer-deps
-          node -e '
+          cat << 'EOF' > update_ui.cjs
           const fs = require("fs");
           const modalCode = `import React,{useState,useRef}from"react";import{jsPDF}from"jspdf";import{PDFDocument}from"pdf-lib";import Tesseract from"tesseract.js";import jsQR from"jsqr";import QRCode from"qrcode";import{Camera,Crown,Check,Copy,Image as ImageIcon,Wand2,Layers,X,Download}from"lucide-react";import type{LangCode,TranslationSet}from"../lib/vibescan-i18n";
           export type ModalType=null|"scan"|"id"|"ocr"|"sign"|"merge"|"qr"|"pro";
