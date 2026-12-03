@@ -34,7 +34,7 @@ jobs:
           code = code.replace(/onClick=\{\(\) => \{ setFacing\("environment"\); setCamTarget\("ocr"\); \}\}/g, "onClick={() => document.getElementById(\"cam-ocr\")?.click()}");
           code = code.replace(/onClick=\{\(\) => \{ setFacing\("environment"\); setCamTarget\("qr"\); \}\}/g, "onClick={() => document.getElementById(\"cam-qr\")?.click()}");
           const inputs = `<input id="cam-scan" type="file" accept="image/*" capture="environment" onChange={(e) => readFiles(e.target.files, (u) => setScanImages((p) => [...p, u]))} className="hidden" /><input id="cam-idf" type="file" accept="image/*" capture="environment" onChange={(e) => readFiles(e.target.files, setIdFront)} className="hidden" /><input id="cam-idb" type="file" accept="image/*" capture="environment" onChange={(e) => readFiles(e.target.files, setIdBack)} className="hidden" /><input id="cam-ocr" type="file" accept="image/*" capture="environment" onChange={(e) => readFiles(e.target.files, doOcr)} className="hidden" /><input id="cam-qr" type="file" accept="image/*" capture="environment" onChange={(e) => readFiles(e.target.files, doQr)} className="hidden" />`;
-          code = code.replace("<div className=\"w-full max-w-lg", inputs + "<div className=\"w-full max-w-lg");
+          code = code.replace("overflow-y-auto\">", "overflow-y-auto\">" + inputs);
           fs.writeFileSync("src/components/VibeScanModals.tsx", code);
           '
           cat > vite.spa.config.mjs << 'EOF'
