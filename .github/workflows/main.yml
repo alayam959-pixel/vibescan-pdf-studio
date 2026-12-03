@@ -65,3 +65,19 @@ jobs:
           rm -rf android && npx cap add android
           mkdir -p assets && cp public/app-icon-512.png assets/icon.png
           npx capacitor-assets generate --android && npx cap sync android
+        npx capacitor-assets generate --android
+        cd android
+        chmod +x gradlew
+        ./gradlew assembleDebug bundleRelease
+
+    - name: Upload Test APK (VibeScan-AI-Test-APK)
+      uses: actions/upload-artifact@v4
+      with:
+        name: VibeScan-AI-Test-APK
+        path: android/app/build/outputs/apk/debug/app-debug.apk
+
+    - name: Upload Release AAB (vibescan-final-pack)
+      uses: actions/upload-artifact@v4
+      with:
+        name: vibescan-final-pack
+        path: android/app/build/outputs/bundle/release/app-release.aab
