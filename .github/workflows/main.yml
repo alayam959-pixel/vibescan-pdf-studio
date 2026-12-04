@@ -20,6 +20,7 @@ jobs:
           npm install --legacy-peer-deps
           npm install @capacitor/assets --save-dev --legacy-peer-deps
           node build_helper.cjs
+          node -e 'let f="src/components/VibeScanModals.tsx",s=require("fs").readFileSync(f,"utf8");if(!s.includes("</div>\n        {idFront"))s=s.replace("        {idFront","      </div>\n        {idFront");require("fs").writeFileSync(f,s)'
           printf 'import { defineConfig } from "vite"; import react from "@vitejs/plugin-react"; export default defineConfig({ base: "./", plugins: [react()] });\n' > vite.spa.config.mjs
           npx vite build --config vite.spa.config.mjs
           echo '{"appId":"com.vibecore.vibescanpro","appName":"VibeScan AI","webDir":"dist"}' > capacitor.config.json
