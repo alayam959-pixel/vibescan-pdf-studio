@@ -20,8 +20,7 @@ jobs:
           npm install --legacy-peer-deps
           npm install @capacitor/assets --save-dev --legacy-peer-deps
           node build_helper.cjs
-          node android_fix.cjs
-          printf 'import { defineConfig } from "vite"; import react from "@vitejs/plugin-react"; import tailwindcss from "@tailwindcss/vite"; export default defineConfig({ base: "./", build: { cssMinify: false }, plugins: [react(), tailwindcss()] });\n' > vite.spa.config.mjs && npx vite build --config vite.spa.config.mjs 
+          npx vite build --base=./
           echo '{"appId":"com.vibecore.vibescanpro","appName":"VibeScan AI","webDir":"dist"}' > capacitor.config.json
           rm -rf android && npx cap add android
           mkdir -p assets && cp public/app-icon-512.png assets/icon.png
